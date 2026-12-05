@@ -22,7 +22,7 @@ jobs:
       - name: Prepare Tumaninah Android project
         run: |
           python3 - << 'PYEOF'
-          import os
+          import os, struct, zlib
 
           def write_file(path, content):
               d = os.path.dirname(path)
@@ -30,6 +30,18 @@ jobs:
                   os.makedirs(d, exist_ok=True)
               with open(path, "w", encoding="utf-8") as f:
                   f.write(content)
+
+          def write_png(path, w=96, h=96, rgb=(30, 95, 70)):
+              d = os.path.dirname(path)
+              if d:
+                  os.makedirs(d, exist_ok=True)
+              def chunk(tag, data):
+                  return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
+              raw = b"".join(b"\x00" + bytes(rgb) * w for _ in range(h))
+              ihdr = struct.pack("!IIBBBBB", w, h, 8, 2, 0, 0, 0)
+              png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+              with open(path, "wb") as f:
+                  f.write(png)
 
           write_file("gradle.properties", "android.useAndroidX=true\nandroid.nonTransitiveRClass=false\norg.gradle.jvmargs=-Xmx2048m\n")
           write_file("settings.gradle", "rootProject.name = 'Tumaninah'\ninclude ':app'\n")
@@ -88,19 +100,19 @@ jobs:
             <style name="Theme.Tumaninah" parent="Theme.AppCompat.Light.NoActionBar" />
           </resources>
           """)
-          if not os.path.exists("app/src/main/AndroidManifest.xml"):
-              write_file("app/src/main/AndroidManifest.xml", """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-            <uses-permission android:name="android.permission.INTERNET" />
-            <application android:label="@string/app_name" android:theme="@style/Theme.AppCompat.Light.NoActionBar">
-              <activity android:name=".MainActivity" android:exported="true">
-                <intent-filter>
-                  <action android:name="android.intent.action.MAIN" />
-                  <category android:name="android.intent.category.LAUNCHER" />
-                </intent-filter>
-              </activity>
-            </application>
-          </manifest>
+          if not os.path.exists("app/src/main/res/xml/file_paths.xml"):
+              write_file("app/src/main/res/xml/file_paths.xml", """<?xml version="1.0" encoding="utf-8"?>
+          <paths xmlns:android="http://schemas.android.com/apk/res/android">
+            <files-path name="files" path="." />
+            <cache-path name="cache" path="." />
+            <external-path name="external" path="." />
+            <external-files-path name="external_files" path="." />
+          </paths>
           """)
+          if not os.path.exists("app/src/main/res/mipmap-hdpi/ic_launcher.png"):
+              write_png("app/src/main/res/mipmap-hdpi/ic_launcher.png")
+          if not os.path.exists("app/src/main/res/mipmap-hdpi/ic_launcher_round.png"):
+              write_png("app/src/main/res/mipmap-hdpi/ic_launcher_round.png")
           PYEOF
 
       - name: Set up JDK 17

@@ -21,6 +21,9 @@ jobs:
 
       - name: Ensure Gradle project exists
         run: |
+          if [ ! -f "gradle.properties" ]; then
+            printf "android.useAndroidX=true\nandroid.nonTransitiveRClass=false\n" > gradle.properties
+          fi
           if [ ! -f "settings.gradle" ] && [ ! -f "settings.gradle.kts" ]; then
             printf "rootProject.name = 'Tumaninah'\ninclude ':app'\n" > settings.gradle
           fi

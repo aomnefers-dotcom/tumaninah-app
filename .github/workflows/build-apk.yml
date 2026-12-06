@@ -22,7 +22,7 @@ jobs:
       - name: Prepare Tumaninah Android project
         run: |
           python3 - << 'PYEOF'
-          import os, re, struct, zlib
+          import os, re, struct, zlib, math
 
           def write_file(path, content):
               d = os.path.dirname(path)
@@ -31,14 +31,31 @@ jobs:
               with open(path, "w", encoding="utf-8") as f:
                   f.write(content)
 
-          def write_png(path, w=96, h=96, rgb=(30, 95, 70)):
+          def write_crescent_icon(path, size=192):
               d = os.path.dirname(path)
               if d:
                   os.makedirs(d, exist_ok=True)
+              bg = (20, 56, 44)
+              gold = (224, 192, 120)
+              cx, cy = size * 0.5, size * 0.5
+              r1 = size * 0.30
+              cx2, cy2 = size * 0.60, size * 0.44
+              r2 = size * 0.25
+              rows = []
+              for y in range(size):
+                  row = bytearray([0])
+                  for x in range(size):
+                      d1 = math.hypot(x - cx, y - cy)
+                      d2 = math.hypot(x - cx2, y - cy2)
+                      if d1 <= r1 and d2 > r2:
+                          row.extend(gold)
+                      else:
+                          row.extend(bg)
+                  rows.append(bytes(row))
+              raw = b"".join(rows)
               def chunk(tag, data):
                   return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
-              raw = b"".join(b"\x00" + bytes(rgb) * w for _ in range(h))
-              ihdr = struct.pack("!IIBBBBB", w, h, 8, 2, 0, 0, 0)
+              ihdr = struct.pack("!IIBBBBB", size, size, 8, 2, 0, 0, 0)
               png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
               with open(path, "wb") as f:
                   f.write(png)
@@ -74,8 +91,8 @@ jobs:
                   applicationId 'com.tumaninah.app'
                   minSdk 24
                   targetSdk 34
-                  versionCode 11
-                  versionName '11.0'
+                  versionCode 12
+                  versionName '12.0'
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -109,10 +126,9 @@ jobs:
             <external-files-path name="external_files" path="." />
           </paths>
           """)
-          if not os.path.exists("app/src/main/res/mipmap-hdpi/ic_launcher.png"):
-              write_png("app/src/main/res/mipmap-hdpi/ic_launcher.png")
-          if not os.path.exists("app/src/main/res/mipmap-hdpi/ic_launcher_round.png"):
-              write_png("app/src/main/res/mipmap-hdpi/ic_launcher_round.png")
+
+          write_crescent_icon("app/src/main/res/mipmap-hdpi/ic_launcher.png")
+          write_crescent_icon("app/src/main/res/mipmap-hdpi/ic_launcher_round.png")
 
           crescent_xml = """<vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="24dp"
@@ -127,7 +143,6 @@ jobs:
           if not os.path.exists("app/src/main/res/drawable/ic_stat_crescent.xml"):
               write_file("app/src/main/res/drawable/ic_stat_crescent.xml", crescent_xml)
 
-          # Auto-create any other missing R.drawable.* referenced in Kotlin files
           if os.path.exists("app/src/main/java"):
               for root, _, files in os.walk("app/src/main/java"):
                   for fn in files:
@@ -138,6 +153,14 @@ jobs:
                               p_png = f"app/src/main/res/drawable/{name}.png"
                               if not os.path.exists(p_xml) and not os.path.exists(p_png):
                                   write_file(p_xml, crescent_xml)
+
+          # Strip massive inline base64 MP3 strings from index.html so WebView loads instantly
+          idx_path = "app/src/main/assets/www/index.html"
+          if os.path.exists(idx_path):
+              html = open(idx_path, encoding="utf-8", errors="ignore").read()
+              html_clean = re.sub(r"'data:audio/mp3;base64,[^']+'", "''", html)
+              with open(idx_path, "w", encoding="utf-8") as f:
+                  f.write(html_clean)
           PYEOF
 
       - name: Set up JDK 17
@@ -155,10 +178,10 @@ jobs:
         run: gradle assembleDebug --no-daemon
 
       - name: Prepare APK filename
-        run: cp app/build/outputs/apk/debug/app-debug.apk Tumaninah-v11.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Tumaninah-v12.apk
 
       - name: Upload Tumaninah APK
         uses: actions/upload-artifact@v4
         with:
-          name: Tumaninah-v11-APK
-          path: Tumaninah-v11.apk
+          name: Tumaninah-v12-APK
+          path: Tumaninah-v12.apk
